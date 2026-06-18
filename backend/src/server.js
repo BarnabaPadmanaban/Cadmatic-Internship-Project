@@ -8,6 +8,9 @@ const path = require('path');
 const fs = require('fs');
 
 const equipmentRoutes = require('./routes/equipment');
+const maintenanceRoutes = require('./routes/maintenance');
+const authRoutes = require('./routes/auth');
+const { authenticate } = require('./middleware/auth');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -48,7 +51,9 @@ app.get('/api/health', (req, res) => {
 });
 
 // Routes
-app.use('/api/equipment', equipmentRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/equipment', authenticate, equipmentRoutes);
+app.use('/api/maintenance', authenticate, maintenanceRoutes);
 
 // 404
 app.use('*', (req, res) => res.status(404).json({ success: false, message: `Route ${req.originalUrl} not found` }));

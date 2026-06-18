@@ -6,8 +6,10 @@ import Topbar from '../components/Topbar';
 import StatusBadge from '../components/StatusBadge';
 import { equipmentAPI } from '../services/api';
 import { formatDate, STATUS_MAP } from '../utils/statusUtils';
+import { useAuth } from '../context/AuthContext';
 
 export default function EquipmentList() {
+  const { isAdmin } = useAuth();
   const [equipment, setEquipment] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
@@ -78,9 +80,11 @@ export default function EquipmentList() {
           <button className="btn btn-secondary btn-sm" onClick={() => { setFilters({ search: '', status: '', package_name: '' }); setSearchInput(''); }}>
             <Filter size={13} /> Clear
           </button>
-          <button className="btn btn-primary btn-sm" onClick={() => navigate('/equipment/new')}>
-            <Plus size={14} /> Add Equipment
-          </button>
+          {isAdmin && (
+            <button className="btn btn-primary btn-sm" onClick={() => navigate('/equipment/new')}>
+              <Plus size={14} /> Add Equipment
+            </button>
+          )}
         </div>
 
         <div className="table-container">
@@ -118,12 +122,16 @@ export default function EquipmentList() {
                         <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/equipment/${eq.id}`)}>
                           <Eye size={12} />
                         </button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/equipment/${eq.id}/edit`)}>
-                          <Pencil size={12} />
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(eq.id, eq.position_id)}>
-                          <Trash2 size={12} />
-                        </button>
+                        {isAdmin && (
+                          <>
+                            <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/equipment/${eq.id}/edit`)}>
+                              <Pencil size={12} />
+                            </button>
+                            <button className="btn btn-danger btn-sm" onClick={() => handleDelete(eq.id, eq.position_id)}>
+                              <Trash2 size={12} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

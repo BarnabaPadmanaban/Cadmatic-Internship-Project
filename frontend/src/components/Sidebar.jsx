@@ -2,20 +2,29 @@ import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ListChecks, PlusCircle, Upload,
-  BarChart3, Boxes
+  BarChart3, Boxes, Wrench, ShieldCheck, Users, Settings, ScrollText
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const navItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
   { icon: ListChecks, label: 'Equipment List', path: '/equipment' },
   { icon: PlusCircle, label: 'Add Equipment', path: '/equipment/new' },
+  { icon: Wrench, label: 'Maintenance', path: '/maintenance' },
   { icon: Upload, label: 'Import / Export', path: '/import' },
   { icon: BarChart3, label: 'Reports', path: '/reports' },
+];
+
+const adminItems = [
+  { icon: Users, label: 'User Management', path: '/admin/users' },
+  { icon: Settings, label: 'System Settings', path: '/admin/settings' },
+  { icon: ScrollText, label: 'Activity Logs', path: '/admin/activity-logs' },
 ];
 
 export default function Sidebar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { isAdmin } = useAuth();
 
   return (
     <aside className="sidebar">
@@ -44,6 +53,24 @@ export default function Sidebar() {
           </button>
         ))}
       </div>
+
+      {isAdmin && (
+        <div className="sidebar-section">
+          <div className="sidebar-section-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <ShieldCheck size={11} /> Admin
+          </div>
+          {adminItems.map(({ icon: Icon, label, path }) => (
+            <button
+              key={path}
+              className={`sidebar-nav-item ${pathname === path ? 'active' : ''}`}
+              onClick={() => navigate(path)}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="sidebar-bottom">
         <div className="sidebar-nav-item" style={{ cursor: 'default' }}>
