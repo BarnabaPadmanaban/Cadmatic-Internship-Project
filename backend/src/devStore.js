@@ -177,6 +177,157 @@ const exportWorkbook = () => {
   return xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 };
 
+// ============================================================
+// MAINTENANCE MODULE - Enhanced devStore additions
+// ============================================================
+
+const maintenanceRecords = [
+  { id: 1, equipment_id: 1, maintenance_type: 'Preventive', priority: 'High', description: 'Quarterly lubrication and bearing inspection', engineer_name: 'Ravi Kumar', performed_by: 'Ravi Kumar', scheduled_date: '2024-01-10', completion_date: '2024-01-10', maintenance_date: '2024-01-10', next_maintenance_date: '2024-04-10', status: 'Completed', remarks: 'All bearings in good condition. Lubrication applied.', created_at: new Date('2024-01-10').toISOString() },
+  { id: 2, equipment_id: 2, maintenance_type: 'Inspection', priority: 'Medium', description: 'Annual safety inspection per NPCIL guidelines', engineer_name: 'Priya Sharma', performed_by: 'Priya Sharma', scheduled_date: '2024-02-05', completion_date: '2024-02-05', maintenance_date: '2024-02-05', next_maintenance_date: '2025-02-05', status: 'Completed', remarks: 'Passed all safety checks. Documentation updated.', created_at: new Date('2024-02-05').toISOString() },
+  { id: 3, equipment_id: 3, maintenance_type: 'Corrective', priority: 'Critical', description: 'Seal replacement after coolant leak detected', engineer_name: 'Amit Joshi', performed_by: 'Amit Joshi', scheduled_date: '2024-03-01', completion_date: '2024-03-02', maintenance_date: '2024-03-02', next_maintenance_date: null, status: 'Completed', remarks: 'Seal replaced. Pressure test passed. Leak resolved.', created_at: new Date('2024-03-01').toISOString() },
+  { id: 4, equipment_id: 4, maintenance_type: 'Calibration', priority: 'High', description: 'Pressure gauge and sensor calibration', engineer_name: 'Sunita Patel', performed_by: 'Sunita Patel', scheduled_date: '2024-03-15', completion_date: null, maintenance_date: null, next_maintenance_date: null, status: 'Scheduled', remarks: null, created_at: new Date('2024-03-10').toISOString() },
+  { id: 5, equipment_id: 5, maintenance_type: 'Preventive', priority: 'Medium', description: 'Filter replacement and oil change', engineer_name: 'Deepak Nair', performed_by: 'Deepak Nair', scheduled_date: '2024-04-01', completion_date: '2024-04-01', maintenance_date: '2024-04-01', next_maintenance_date: '2024-07-01', status: 'Completed', remarks: 'Filters replaced. Oil changed. Performance nominal.', created_at: new Date('2024-04-01').toISOString() },
+  { id: 6, equipment_id: 6, maintenance_type: 'Inspection', priority: 'Low', description: 'Visual inspection of external components', engineer_name: 'Meera Singh', performed_by: 'Meera Singh', scheduled_date: '2024-04-20', completion_date: null, maintenance_date: null, next_maintenance_date: null, status: 'Pending', remarks: null, created_at: new Date('2024-04-18').toISOString() },
+  { id: 7, equipment_id: 1, maintenance_type: 'Preventive', priority: 'High', description: 'Overdue quarterly maintenance check', engineer_name: 'Ravi Kumar', performed_by: 'Ravi Kumar', scheduled_date: '2023-10-01', completion_date: null, maintenance_date: null, next_maintenance_date: null, status: 'Pending', remarks: 'Scheduled but postponed due to operational constraints', created_at: new Date('2023-09-25').toISOString() },
+  { id: 8, equipment_id: 7, maintenance_type: 'Corrective', priority: 'Critical', description: 'Emergency repair of valve actuator failure', engineer_name: 'Amit Joshi', performed_by: 'Amit Joshi', scheduled_date: '2024-05-01', completion_date: '2024-05-01', maintenance_date: '2024-05-01', next_maintenance_date: null, status: 'Completed', remarks: 'Actuator replaced. System tested and operational.', created_at: new Date('2024-05-01').toISOString() },
+  { id: 9, equipment_id: 8, maintenance_type: 'Calibration', priority: 'Medium', description: 'Tank level sensor recalibration', engineer_name: 'Sunita Patel', performed_by: 'Sunita Patel', scheduled_date: '2024-05-10', completion_date: '2024-05-10', maintenance_date: '2024-05-10', next_maintenance_date: '2024-11-10', status: 'Completed', remarks: 'Calibration complete. Readings within tolerance.', created_at: new Date('2024-05-10').toISOString() },
+  { id: 10, equipment_id: 2, maintenance_type: 'Preventive', priority: 'High', description: 'Upcoming: 6-month maintenance cycle', engineer_name: 'Priya Sharma', performed_by: null, scheduled_date: new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0], completion_date: null, maintenance_date: null, next_maintenance_date: null, status: 'Scheduled', remarks: null, created_at: now() },
+  { id: 11, equipment_id: 3, maintenance_type: 'Inspection', priority: 'Critical', description: 'Critical overdue inspection - nuclear safety requirement', engineer_name: 'Amit Joshi', performed_by: null, scheduled_date: new Date(Date.now() - 10 * 86400000).toISOString().split('T')[0], completion_date: null, maintenance_date: null, next_maintenance_date: null, status: 'Pending', remarks: 'Delayed pending spare parts delivery', created_at: new Date(Date.now() - 15 * 86400000).toISOString() },
+  { id: 12, equipment_id: 4, maintenance_type: 'Preventive', priority: 'Medium', description: 'Due in 7 days: lubrication check', engineer_name: 'Deepak Nair', performed_by: null, scheduled_date: new Date(Date.now() + 6 * 86400000).toISOString().split('T')[0], completion_date: null, maintenance_date: null, next_maintenance_date: null, status: 'Scheduled', remarks: null, created_at: now() },
+];
+
+let nextMaintId = maintenanceRecords.length + 1;
+
+const getAllMaintenance = (query = {}) => {
+  const { equipment_id, vendor, maintenance_type, priority, status, date_from, date_to, search } = query;
+  let records = [...maintenanceRecords];
+
+  if (equipment_id) records = records.filter(m => m.equipment_id === Number(equipment_id));
+  if (maintenance_type) records = records.filter(m => m.maintenance_type === maintenance_type);
+  if (priority) records = records.filter(m => m.priority === priority);
+  if (status) records = records.filter(m => m.status === status);
+  if (date_from) records = records.filter(m => m.scheduled_date && m.scheduled_date >= date_from);
+  if (date_to) records = records.filter(m => m.scheduled_date && m.scheduled_date <= date_to);
+  if (search) {
+    const term = search.toLowerCase();
+    records = records.filter(m =>
+      String(m.description || '').toLowerCase().includes(term) ||
+      String(m.engineer_name || '').toLowerCase().includes(term) ||
+      String(m.maintenance_type || '').toLowerCase().includes(term)
+    );
+  }
+  if (vendor) {
+    const term = vendor.toLowerCase();
+    const eqIds = equipment.filter(e => String(e.sub_po_vendor || '').toLowerCase().includes(term)).map(e => e.id);
+    records = records.filter(m => eqIds.includes(m.equipment_id));
+  }
+
+  return records.map(m => {
+    const eq = equipment.find(e => e.id === m.equipment_id);
+    return {
+      ...m,
+      position_id: eq?.position_id,
+      sub_po_vendor: eq?.sub_po_vendor,
+      equipment_type: eq?.equipment_type,
+      location: eq?.location,
+      equipment_status_code: eq?.equipment_status_code,
+    };
+  }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+};
+
+const getMaintenanceDashboard = () => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const in30Days = new Date(today.getTime() + 30 * 86400000);
+  const in7Days = new Date(today.getTime() + 7 * 86400000);
+
+  const total = maintenanceRecords.length;
+  const completed = maintenanceRecords.filter(m => m.status === 'Completed').length;
+  const scheduled = maintenanceRecords.filter(m => ['Scheduled', 'Pending'].includes(m.status)).length;
+  const overdue = maintenanceRecords.filter(m => !['Completed', 'Cancelled'].includes(m.status) && m.scheduled_date && new Date(m.scheduled_date) < today).length;
+  const upcoming_30 = maintenanceRecords.filter(m => ['Scheduled', 'Pending'].includes(m.status) && m.scheduled_date && new Date(m.scheduled_date) >= today && new Date(m.scheduled_date) <= in30Days).length;
+
+  // Type distribution
+  const typeCounts = {};
+  maintenanceRecords.forEach(m => { typeCounts[m.maintenance_type] = (typeCounts[m.maintenance_type] || 0) + 1; });
+  const typeDistribution = Object.entries(typeCounts).map(([maintenance_type, count]) => ({ maintenance_type, count }));
+
+  // Monthly trend (last 6 months)
+  const monthlyMap = {};
+  maintenanceRecords.forEach(m => {
+    if (m.maintenance_date || m.completion_date) {
+      const d = new Date(m.maintenance_date || m.completion_date);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      monthlyMap[key] = (monthlyMap[key] || 0) + 1;
+    }
+  });
+  const monthlyTrend = Object.entries(monthlyMap).sort((a, b) => a[0].localeCompare(b[0])).map(([month, count]) => ({ month, count }));
+
+  const overdueList = maintenanceRecords.filter(m => !['Completed', 'Cancelled'].includes(m.status) && m.scheduled_date && new Date(m.scheduled_date) < today).map(m => {
+    const eq = equipment.find(e => e.id === m.equipment_id);
+    return { ...m, position_id: eq?.position_id, equipment_type: eq?.equipment_type, location: eq?.location };
+  }).sort((a, b) => new Date(a.scheduled_date) - new Date(b.scheduled_date));
+
+  const dueSoonList = maintenanceRecords.filter(m => ['Scheduled', 'Pending'].includes(m.status) && m.scheduled_date && new Date(m.scheduled_date) >= today && new Date(m.scheduled_date) <= in7Days).map(m => {
+    const eq = equipment.find(e => e.id === m.equipment_id);
+    return { ...m, position_id: eq?.position_id, equipment_type: eq?.equipment_type, location: eq?.location };
+  }).sort((a, b) => new Date(a.scheduled_date) - new Date(b.scheduled_date));
+
+  return { stats: { total, completed, scheduled, overdue, upcoming_30 }, typeDistribution, monthlyTrend, overdueList, dueSoonList };
+};
+
+const getEquipmentMaintenance = (id) => {
+  const today = new Date().toISOString().split('T')[0];
+  const eq = equipment.find(e => e.id === Number(id));
+  const records = maintenanceRecords.filter(m => m.equipment_id === Number(id));
+
+  // Compute health score
+  let score = 100;
+  const todayDate = new Date(today);
+  const overdueCount = records.filter(m => !['Completed', 'Cancelled'].includes(m.status) && m.scheduled_date && new Date(m.scheduled_date) < todayDate).length;
+  score -= overdueCount * 15;
+  const completedRecs = records.filter(m => m.status === 'Completed');
+  if (completedRecs.length === 0) { score -= 20; }
+  else {
+    const lastDate = new Date(Math.max(...completedRecs.map(m => new Date(m.maintenance_date || m.created_at))));
+    const daysSince = (todayDate - lastDate) / 86400000;
+    if (daysSince > 365) score -= 25; else if (daysSince > 180) score -= 15; else if (daysSince > 90) score -= 5;
+  }
+  const criticalOverdue = records.filter(m => !['Completed', 'Cancelled'].includes(m.status) && ['Critical', 'High'].includes(m.priority) && m.scheduled_date && new Date(m.scheduled_date) < todayDate).length;
+  score -= criticalOverdue * 10;
+  if (eq && [7, 8].includes(eq.equipment_status_code)) score = Math.min(score + 5, 100);
+  score = Math.max(0, Math.min(100, score));
+
+  let level, color;
+  if (score >= 85) { level = 'Excellent'; color = '#17833b'; }
+  else if (score >= 70) { level = 'Good'; color = '#5f8f00'; }
+  else if (score >= 50) { level = 'Warning'; color = '#c77700'; }
+  else { level = 'Critical'; color = '#d93025'; }
+
+  return { records, health: { score, level, color, overdueCount, totalRecords: records.length } };
+};
+
+const createMaintenanceRecord = (data) => {
+  const id = nextMaintId++;
+  const record = { id, ...data, equipment_id: Number(data.equipment_id), created_at: now() };
+  maintenanceRecords.push(record);
+  return id;
+};
+
+const updateMaintenanceRecord = (id, data) => {
+  const idx = maintenanceRecords.findIndex(m => m.id === Number(id));
+  if (idx === -1) return false;
+  maintenanceRecords[idx] = { ...maintenanceRecords[idx], ...data };
+  return true;
+};
+
+const deleteMaintenanceRecord = (id) => {
+  const idx = maintenanceRecords.findIndex(m => m.id === Number(id));
+  if (idx === -1) return false;
+  maintenanceRecords.splice(idx, 1);
+  return true;
+};
+
 module.exports = {
   statuses,
   getAllEquipment,
@@ -187,4 +338,109 @@ module.exports = {
   deleteEquipment,
   addMaintenanceRecord,
   exportWorkbook,
+  getAllMaintenance,
+  getMaintenanceDashboard,
+  getEquipmentMaintenance,
+  createMaintenanceRecord,
+  updateMaintenanceRecord,
+  deleteMaintenanceRecord,
+};
+
+// ============================================================
+// AUTH MODULE - Users & Activity Logs (dev fallback store)
+// ============================================================
+
+const bcrypt = require('bcryptjs');
+
+let nextUserId = 3;
+let nextLogId = 1;
+
+// Passwords hashed once at module load: admin/Admin@123, viewer/Viewer@123
+const users = [
+  {
+    id: 1, username: 'admin', full_name: 'System Administrator', email: 'admin@cadmatic-ems.local',
+    password_hash: bcrypt.hashSync('Admin@123', 10), role: 'Admin', status: 'Active',
+    last_login: null, created_at: now(), updated_at: now(),
+  },
+  {
+    id: 2, username: 'viewer', full_name: 'Demo Viewer', email: 'viewer@cadmatic-ems.local',
+    password_hash: bcrypt.hashSync('Viewer@123', 10), role: 'Viewer', status: 'Active',
+    last_login: null, created_at: now(), updated_at: now(),
+  },
+];
+
+const activityLogs = [];
+
+const sanitizeUser = (u) => {
+  if (!u) return null;
+  const { password_hash, ...rest } = u;
+  return rest;
+};
+
+const findUserByUsername = (username) => users.find(u => u.username.toLowerCase() === String(username).toLowerCase());
+const findUserById = (id) => users.find(u => u.id === Number(id));
+
+const getAllUsers = () => users.map(sanitizeUser).sort((a, b) => a.id - b.id);
+
+const createUser = ({ username, full_name, email, password_hash, role, status }) => {
+  const id = nextUserId++;
+  const user = {
+    id, username, full_name, email: email || null, password_hash,
+    role: role || 'Viewer', status: status || 'Active',
+    last_login: null, created_at: now(), updated_at: now(),
+  };
+  users.push(user);
+  return sanitizeUser(user);
+};
+
+const updateUser = (id, data) => {
+  const idx = users.findIndex(u => u.id === Number(id));
+  if (idx === -1) return null;
+  users[idx] = { ...users[idx], ...data, updated_at: now() };
+  return sanitizeUser(users[idx]);
+};
+
+const deleteUser = (id) => {
+  const idx = users.findIndex(u => u.id === Number(id));
+  if (idx === -1) return false;
+  users.splice(idx, 1);
+  return true;
+};
+
+const touchLastLogin = (id) => {
+  const idx = users.findIndex(u => u.id === Number(id));
+  if (idx === -1) return;
+  users[idx].last_login = now();
+};
+
+const createActivityLog = ({ user_id, username, action, entity_type, entity_id, details, ip_address }) => {
+  const id = nextLogId++;
+  const log = {
+    id, user_id: user_id || null, username: username || 'system', action,
+    entity_type: entity_type || null, entity_id: entity_id != null ? String(entity_id) : null,
+    details: details || null, ip_address: ip_address || null, created_at: now(),
+  };
+  activityLogs.unshift(log); // reverse chronological
+  return log;
+};
+
+const getActivityLogs = ({ limit = 100, action, username } = {}) => {
+  let logs = [...activityLogs];
+  if (action) logs = logs.filter(l => l.action === action);
+  if (username) logs = logs.filter(l => l.username?.toLowerCase().includes(String(username).toLowerCase()));
+  return logs.slice(0, Number(limit) || 100);
+};
+
+module.exports = {
+  ...module.exports,
+  findUserByUsername,
+  findUserById,
+  getAllUsers,
+  createUser,
+  updateUser,
+  deleteUser,
+  touchLastLogin,
+  sanitizeUser,
+  createActivityLog,
+  getActivityLogs,
 };

@@ -2,6 +2,7 @@ const { sql, getPool } = require('../config/database');
 const xlsx = require('xlsx');
 const path = require('path');
 const devStore = require('../devStore');
+const { logActivity } = require('./authController');
 
 const canUseDevFallback = () => process.env.NODE_ENV === 'development' && process.env.ENABLE_DEV_FALLBACK !== 'false';
 
@@ -158,10 +159,12 @@ exports.createEquipment = async (req, res) => {
       `);
 
     res.status(201).json({ success: true, message: 'Equipment created', id: result.recordset[0].id });
+    logActivity(req, { action: 'Equipment Created', entity_type: 'Equipment', entity_id: result.recordset[0].id, details: `Created equipment "${d.position_id}"` });
   } catch (err) {
     return handleDbError(res, err, () => {
       const id = devStore.createEquipment(req.body);
       res.status(201).json({ success: true, message: 'Equipment created', id });
+      logActivity(req, { action: 'Equipment Created', entity_type: 'Equipment', entity_id: id, details: `Created equipment "${d.position_id}"` });
     });
   }
 };
@@ -201,11 +204,13 @@ exports.updateEquipment = async (req, res) => {
       `);
 
     res.json({ success: true, message: 'Equipment updated successfully' });
+    logActivity(req, { action: 'Equipment Updated', entity_type: 'Equipment', entity_id: req.params.id, details: `Updated equipment #${req.params.id}` });
   } catch (err) {
     return handleDbError(res, err, () => {
       const updated = devStore.updateEquipment(req.params.id, req.body);
       if (!updated) return res.status(404).json({ success: false, message: 'Equipment not found' });
       res.json({ success: true, message: 'Equipment updated successfully' });
+      logActivity(req, { action: 'Equipment Updated', entity_type: 'Equipment', entity_id: req.params.id, details: `Updated equipment #${req.params.id}` });
     });
   }
 };
@@ -218,11 +223,13 @@ exports.deleteEquipment = async (req, res) => {
       .input('id', sql.Int, req.params.id)
       .query(`UPDATE Equipment SET is_active = 0, updated_at = GETDATE() WHERE id = @id`);
     res.json({ success: true, message: 'Equipment deleted' });
+    logActivity(req, { action: 'Equipment Deleted', entity_type: 'Equipment', entity_id: req.params.id, details: `Deleted equipment #${req.params.id}` });
   } catch (err) {
     return handleDbError(res, err, () => {
       const deleted = devStore.deleteEquipment(req.params.id);
       if (!deleted) return res.status(404).json({ success: false, message: 'Equipment not found' });
       res.json({ success: true, message: 'Equipment deleted' });
+      logActivity(req, { action: 'Equipment Deleted', entity_type: 'Equipment', entity_id: req.params.id, details: `Deleted equipment #${req.params.id}` });
     });
   }
 };

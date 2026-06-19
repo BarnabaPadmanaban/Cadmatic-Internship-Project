@@ -7,8 +7,10 @@ import {
 import Topbar from '../components/Topbar';
 import { equipmentAPI } from '../services/api';
 import { STATUS_MAP } from '../utils/statusUtils';
+import { useAuth } from '../context/AuthContext';
 
 export default function Reports() {
+  const { isAdmin } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -111,7 +113,7 @@ export default function Reports() {
         <div className="card">
           <div className="card-header">
             <span className="card-title">Status Summary Report</span>
-            <button className="btn btn-primary btn-sm" onClick={equipmentAPI.export}>Export to Excel</button>
+            {isAdmin && <button className="btn btn-primary btn-sm" onClick={equipmentAPI.export}>Export to Excel</button>}
           </div>
           <div className="table-container">
             <table>
