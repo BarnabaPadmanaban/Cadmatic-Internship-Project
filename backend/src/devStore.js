@@ -34,6 +34,33 @@ const statusFor = (code) => statuses.find((status) => status.status_code === Num
 const activeEquipment = () => equipment.filter((item) => item.is_active);
 const withStatus = (item) => ({ ...item, status_name: statusFor(item.equipment_status_code).status_name, status_color: statusFor(item.equipment_status_code).status_color });
 
+const statusCodeFor = (value) => {
+  const statusMap = {
+    'order not yet placed': 0,
+    'order not yer placed': 0,
+    'order placed': 1,
+    'order placed yes': 1,
+    'shipping release issued': 2,
+    'received at site': 3,
+    'erected at location': 4,
+    'erected at location.': 4,
+    'hydro tested': 5,
+    'ccc/std released': 6,
+    'ccc/std released.': 6,
+    'handover to o&m': 7,
+    commissioned: 8,
+    commisioned: 8,
+  };
+  return statusMap[String(value || '').trim().toLowerCase()] ?? 0;
+};
+
+const firstValue = (row, keys) => {
+  for (const key of keys) {
+    if (row[key] !== undefined && row[key] !== null && row[key] !== '') return row[key];
+  }
+  return null;
+};
+
 const filterEquipment = ({ search, status, package_name, type } = {}) => {
   let rows = activeEquipment();
   if (search) {
@@ -150,27 +177,81 @@ const addMaintenanceRecord = (equipmentId, data) => {
   maintenance.push(record);
 };
 
-const exportWorkbook = () => {
-  const rows = activeEquipment().map((item) => ({
-    'Position ID': item.position_id,
-    'Storage Number': item.storage_number,
-    'EPC PO Number': item.epc_po_number,
-    'Sub PO Number': item.sub_po_number,
-    Vendor: item.sub_po_vendor,
-    Status: statusFor(item.equipment_status_code).status_name,
-    'NPCIL Spec': item.npcil_spec_number,
-    'Spec Status': item.npcil_spec_status,
-    'Drawing No': item.drawing_number,
-    'Drawing Status': item.drawing_status,
-    'Data Sheet': item.data_sheet_number,
-    'Data Sheet Status': item.data_sheet_status,
-    Package: item.epc_package_name,
-    'Equipment Status': item.equip_status,
-    Location: item.location,
-    Type: item.equipment_type,
-    'Last Inspection': item.last_inspection_date,
-    'Last Updated': item.updated_at,
-  }));
+const importRows = (rows) => {
+  let imported = 0;
+  let skipped = 0;
+
+  for (const row of rows) {
+    const posId = firstValue(row, ['nam Position Id', 'Position ID', 'Position Id', 'position_id']);
+    const positionId = String(posId || '').trim();
+    if (!positionId || positionId === 'NaN') {
+      skipped++;
+      continue;
+    }
+
+    if (equipment.some((item) => item.position_id === positionId)) {
+      skipped++;
+      continue;
+    }
+
+    const equipStatus = firstValue(row, ['Equip Status', 'Equipment Status', 'equip_status']);
+    equipment.push({
+      id: nextEquipmentId++,
+      position_id: positionId,
+      storage_number: firstValue(row, ['Storage Number', 'storage_number']),
+      epc_po_number: firstValue(row, ['EPC Purchase Order Number', 'EPC PO Number', 'epc_po_number']),
+      sub_po_number: firstValue(row, ['Sub Purchase Order Number', 'Sub PO Number', 'sub_po_number']),
+      sub_po_vendor: firstValue(row, ['Sub PO Vendor Name', 'Vendor', 'sub_po_vendor']),
+      equipment_status_code: statusCodeFor(equipStatus),
+      npcil_spec_number: firstValue(row, ['NPCIL Spec Number', 'NPCIL Spec', 'npcil_spec_number']),
+      npcil_spec_status: firstValue(row, ['NPCIL Spec Status', 'Spec Status', 'npcil_spec_status']),
+      drawing_number: firstValue(row, ['Drawing Number', 'Drawing No', 'drawing_number']),
+      drawing_status: firstValue(row, ['Drawing Status', 'drawing_status']),
+      data_sheet_number: firstValue(row, ['Data Sheet Number', 'Data Sheet', 'data_sheet_number']),
+      data_sheet_status: firstValue(row, ['Data Sheet Status', 'data_sheet_status']),
+      as_built_drawing_number: firstValue(row, ['As - Built Drawing Number', 'As Built Drawing Number', 'as_built_drawing_number']),
+      epc_package_name: firstValue(row, ['EPC Package Name', 'Package', 'epc_package_name']),
+      equip_status: equipStatus,
+      location: firstValue(row, ['Location', 'location']),
+      equipment_type: firstValue(row, ['Equipment Type', 'Type', 'equipment_type']),
+      last_inspection_date: firstValue(row, ['Last Inspection', 'Last Inspection Date', 'last_inspection_date']),
+      next_inspection_date: firstValue(row, ['Next Inspection', 'Next Inspection Date', 'next_inspection_date']),
+      created_at: now(),
+      updated_at: now(),
+      is_active: true,
+    });
+    imported++;
+  }
+
+  return { imported, skipped };
+};
+
+const exportWorkbook = (filters = {}) => {
+  const customFields = fieldConfigs.filter((f) => f.is_custom);
+  const rows = filterEquipment(filters).map((item) => {
+    const row = {
+      'Position ID': item.position_id,
+      'Storage Number': item.storage_number,
+      'EPC PO Number': item.epc_po_number,
+      'Sub PO Number': item.sub_po_number,
+      Vendor: item.sub_po_vendor,
+      Status: statusFor(item.equipment_status_code).status_name,
+      'NPCIL Spec': item.npcil_spec_number,
+      'Spec Status': item.npcil_spec_status,
+      'Drawing No': item.drawing_number,
+      'Drawing Status': item.drawing_status,
+      'Data Sheet': item.data_sheet_number,
+      'Data Sheet Status': item.data_sheet_status,
+      Package: item.epc_package_name,
+      'Equipment Status': item.equip_status,
+      Location: item.location,
+      Type: item.equipment_type,
+      'Last Inspection': item.last_inspection_date,
+      'Last Updated': item.updated_at,
+    };
+    customFields.forEach((f) => { row[f.label] = item[f.field_key] ?? ''; });
+    return row;
+  });
   const wb = xlsx.utils.book_new();
   const ws = xlsx.utils.json_to_sheet(rows);
   xlsx.utils.book_append_sheet(wb, ws, 'Equipment Status');
@@ -337,6 +418,7 @@ module.exports = {
   updateEquipment,
   deleteEquipment,
   addMaintenanceRecord,
+  importRows,
   exportWorkbook,
   getAllMaintenance,
   getMaintenanceDashboard,
@@ -344,6 +426,106 @@ module.exports = {
   createMaintenanceRecord,
   updateMaintenanceRecord,
   deleteMaintenanceRecord,
+};
+
+// ============================================================
+// FIELD CONFIGURATION MODULE - Admin-controlled schema & mandatory fields
+// ============================================================
+
+let nextFieldId = 100;
+
+const CORE_FIELDS = [
+  { field_key: 'position_id', label: 'Position ID', field_type: 'text', is_mandatory: true, is_custom: false, locked: true, display_order: 1 },
+  { field_key: 'storage_number', label: 'Storage Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 2 },
+  { field_key: 'epc_po_number', label: 'EPC PO Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 3 },
+  { field_key: 'sub_po_number', label: 'Sub PO Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 4 },
+  { field_key: 'sub_po_vendor', label: 'Sub PO Vendor', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 5 },
+  { field_key: 'npcil_spec_number', label: 'NPCIL Spec Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 6 },
+  { field_key: 'npcil_spec_status', label: 'NPCIL Spec Status', field_type: 'select', options: ['Spec Not Issued', 'Spec Issued'], is_mandatory: false, is_custom: false, locked: false, display_order: 7 },
+  { field_key: 'drawing_number', label: 'Drawing Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 8 },
+  { field_key: 'drawing_status', label: 'Drawing Status', field_type: 'select', options: ['Drawing Not Issued', 'Drawing Issued'], is_mandatory: false, is_custom: false, locked: false, display_order: 9 },
+  { field_key: 'data_sheet_number', label: 'Data Sheet Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 10 },
+  { field_key: 'data_sheet_status', label: 'Data Sheet Status', field_type: 'select', options: ['Drawing Not Issued', 'Drawing Issued'], is_mandatory: false, is_custom: false, locked: false, display_order: 11 },
+  { field_key: 'as_built_drawing_number', label: 'As-Built Drawing Number', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 12 },
+  { field_key: 'epc_package_name', label: 'EPC Package Name', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 13 },
+  { field_key: 'location', label: 'Location', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 14 },
+  { field_key: 'equipment_type', label: 'Equipment Type', field_type: 'text', is_mandatory: false, is_custom: false, locked: false, display_order: 15 },
+  { field_key: 'last_inspection_date', label: 'Last Inspection Date', field_type: 'date', is_mandatory: false, is_custom: false, locked: false, display_order: 16 },
+  { field_key: 'next_inspection_date', label: 'Next Inspection Date', field_type: 'date', is_mandatory: false, is_custom: false, locked: false, display_order: 17 },
+];
+
+const fieldConfigs = CORE_FIELDS.map((f, i) => ({ id: i + 1, created_at: now(), updated_at: now(), ...f }));
+
+const slugifyFieldKey = (label) =>
+  String(label || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+const getFieldConfigs = () => [...fieldConfigs].sort((a, b) => a.display_order - b.display_order);
+
+const getFieldConfigByKey = (key) => fieldConfigs.find((f) => f.field_key === key);
+
+const getMandatoryFieldKeys = () => fieldConfigs.filter((f) => f.is_mandatory).map((f) => f.field_key);
+
+const updateFieldConfig = (key, data = {}) => {
+  const field = getFieldConfigByKey(key);
+  if (!field) return null;
+  const patch = { ...data };
+  if (field.locked && patch.is_mandatory === false) delete patch.is_mandatory; // can't make the key field optional
+  delete patch.field_key; // immutable
+  delete patch.is_custom;
+  delete patch.locked;
+  Object.assign(field, patch, { updated_at: now() });
+  return field;
+};
+
+// Admin adds a new column. In the real SQL-backed deployment this triggers an
+// ALTER TABLE Equipment ADD [field_key] ...; here (dev fallback) we register the
+// field in the schema and backfill every existing equipment row with a default value
+// so the "table" (our in-memory rows) is consistently shaped going forward.
+const addCustomField = ({ label, field_type, is_mandatory, options, default_value }) => {
+  if (!label || !String(label).trim()) throw new Error('Field label is required');
+  const field_key = slugifyFieldKey(label);
+  if (!field_key) throw new Error('Could not derive a valid field key from that label');
+  if (getFieldConfigByKey(field_key)) throw new Error(`A field with key "${field_key}" already exists`);
+
+  const field = {
+    id: nextFieldId++,
+    field_key,
+    label: String(label).trim(),
+    field_type: ['text', 'number', 'date', 'select'].includes(field_type) ? field_type : 'text',
+    is_mandatory: !!is_mandatory,
+    is_custom: true,
+    locked: false,
+    options: field_type === 'select' ? (Array.isArray(options) ? options : []) : undefined,
+    display_order: fieldConfigs.length + 1,
+    created_at: now(),
+    updated_at: now(),
+  };
+  fieldConfigs.push(field);
+
+  // Backfill: every existing row in the "table" now gets this column
+  const fallback = default_value !== undefined ? default_value : null;
+  equipment.forEach((item) => { if (!(field_key in item)) item[field_key] = fallback; });
+
+  return field;
+};
+
+// Admin removes a custom column (mirrors ALTER TABLE ... DROP COLUMN in SQL mode)
+const deleteCustomField = (key) => {
+  const idx = fieldConfigs.findIndex((f) => f.field_key === key && f.is_custom);
+  if (idx === -1) return false;
+  fieldConfigs.splice(idx, 1);
+  equipment.forEach((item) => { delete item[key]; });
+  return true;
+};
+
+module.exports = {
+  ...module.exports,
+  getFieldConfigs,
+  getFieldConfigByKey,
+  getMandatoryFieldKeys,
+  updateFieldConfig,
+  addCustomField,
+  deleteCustomField,
 };
 
 // ============================================================

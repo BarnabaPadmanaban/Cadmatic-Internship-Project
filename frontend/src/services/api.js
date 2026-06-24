@@ -45,6 +45,13 @@ export const authAPI = {
   getActivityLogs: (params) => API.get('/auth/activity-logs', { params }),
 };
 
+export const fieldConfigAPI = {
+  getAll: () => API.get('/fields'),
+  create: (data) => API.post('/fields', data),
+  update: (key, data) => API.put(`/fields/${key}`, data),
+  remove: (key) => API.delete(`/fields/${key}`),
+};
+
 export const equipmentAPI = {
   getAll: (params) => API.get('/equipment', { params }),
   getById: (id) => API.get(`/equipment/${id}`),
@@ -56,7 +63,17 @@ export const equipmentAPI = {
   import: (formData) => API.post('/equipment/import/excel', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   }),
-  export: () => window.open('/api/equipment/export', '_blank'),
+  export: async (params = {}) => {
+    const res = await API.get('/equipment/export', { params, responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'equipment_status_export.xlsx');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
   addMaintenance: (id, data) => API.post(`/equipment/${id}/maintenance`, data),
   getEquipmentMaintenance: (id) => API.get(`/equipment/${id}/maintenance`),
 };

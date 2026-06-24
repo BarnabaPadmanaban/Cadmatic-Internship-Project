@@ -1,6 +1,7 @@
 const { sql, getPool } = require('../config/database');
 const xlsx = require('xlsx');
 const path = require('path');
+const fs = require('fs');
 const devStore = require('../devStore');
 const { logActivity } = require('./authController');
 
@@ -21,6 +22,58 @@ const handleDbError = (res, err, fallback) => {
     return fallback();
   }
   return res.status(500).json({ success: false, message: err.message || 'Server error' });
+};
+
+const removeUploadedFile = (filePath) => {
+  if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+};
+
+const firstValue = (row, keys) => {
+  for (const key of keys) {
+    if (row[key] !== undefined && row[key] !== null && row[key] !== '') return row[key];
+  }
+  return null;
+};
+
+// ─── Dynamic field-config helpers (admin-managed mandatory fields & custom columns) ───
+
+const getFieldDefsForValidation = async () => {
+  try {
+    const pool = await getPool();
+    const result = await pool.request().query(`SELECT field_key, label, is_mandatory FROM FieldConfig`);
+    if (result.recordset.length) return result.recordset.map(r => ({ ...r, is_mandatory: !!r.is_mandatory }));
+  } catch (e) { /* fall through to dev fallback config */ }
+  return devStore.getFieldConfigs();
+};
+
+const validateMandatoryFields = (fieldDefs, body) => {
+  return fieldDefs
+    .filter((f) => f.is_mandatory && !String(body[f.field_key] ?? '').trim())
+    .map((f) => f.label || f.field_key);
+};
+
+const getCustomFieldDefs = async (pool) => {
+  try {
+    const result = await pool.request().query(`SELECT field_key, label, field_type FROM FieldConfig WHERE is_custom = 1`);
+    return result.recordset;
+  } catch {
+    return [];
+  }
+};
+
+// Persists any admin-added custom field values onto a row (SQL mode only — the dev
+// fallback store already carries custom keys through via object spread).
+const applyCustomFieldValues = async (pool, equipmentId, body) => {
+  const customFields = await getCustomFieldDefs(pool);
+  const present = customFields.filter((f) => body[f.field_key] !== undefined);
+  if (!present.length) return;
+  const request = pool.request().input('id', sql.Int, equipmentId);
+  const setClauses = present.map((f, idx) => {
+    const param = `cf_${idx}`;
+    request.input(param, sql.NVarChar, body[f.field_key] != null ? String(body[f.field_key]) : null);
+    return `[${f.field_key}] = @${param}`;
+  });
+  await request.query(`UPDATE Equipment SET ${setClauses.join(', ')} WHERE id = @id`);
 };
 
 // GET all equipment with filters
@@ -49,11 +102,6 @@ exports.getAllEquipment = async (req, res) => {
       whereClause += ` AND e.equipment_type = @type`;
       request.input('type', sql.NVarChar, type);
     }
-
-    const countResult = await pool.request().query(`SELECT COUNT(*) AS total FROM Equipment e ${whereClause.replace(/@\w+/g, (m) => {
-      // Re-add params for count query
-      return m;
-    })}`);
 
     // Count query with same filters
     const countReq = pool.request();
@@ -128,9 +176,16 @@ exports.getEquipmentById = async (req, res) => {
 
 // CREATE equipment
 exports.createEquipment = async (req, res) => {
+  const d = req.body;
+
+  const fieldDefs = await getFieldDefsForValidation();
+  const missing = validateMandatoryFields(fieldDefs, d);
+  if (missing.length) {
+    return res.status(400).json({ success: false, message: `Missing required field(s): ${missing.join(', ')}` });
+  }
+
   try {
     const pool = await getPool();
-    const d = req.body;
 
     const result = await pool.request()
       .input('position_id', sql.NVarChar, d.position_id)
@@ -158,8 +213,11 @@ exports.createEquipment = async (req, res) => {
         VALUES (@position_id, @storage_number, @epc_po_number, @sub_po_number, @sub_po_vendor, @equipment_status_code, @npcil_spec_number, @npcil_spec_status, @drawing_number, @drawing_status, @data_sheet_number, @data_sheet_status, @as_built_drawing_number, @epc_package_name, @equip_status, @location, @equipment_type, @last_inspection_date, @next_inspection_date)
       `);
 
-    res.status(201).json({ success: true, message: 'Equipment created', id: result.recordset[0].id });
-    logActivity(req, { action: 'Equipment Created', entity_type: 'Equipment', entity_id: result.recordset[0].id, details: `Created equipment "${d.position_id}"` });
+      const newId = result.recordset[0].id;
+      await applyCustomFieldValues(pool, newId, d); // persist any admin-added custom field values
+
+      res.status(201).json({ success: true, message: 'Equipment created', id: newId });
+      logActivity(req, { action: 'Equipment Created', entity_type: 'Equipment', entity_id: newId, details: `Created equipment "${d.position_id}"` });
   } catch (err) {
     return handleDbError(res, err, () => {
       const id = devStore.createEquipment(req.body);
@@ -171,9 +229,16 @@ exports.createEquipment = async (req, res) => {
 
 // UPDATE equipment
 exports.updateEquipment = async (req, res) => {
+  const d = req.body;
+
+  const fieldDefs = await getFieldDefsForValidation();
+  const missing = validateMandatoryFields(fieldDefs, d);
+  if (missing.length) {
+    return res.status(400).json({ success: false, message: `Missing required field(s): ${missing.join(', ')}` });
+  }
+
   try {
     const pool = await getPool();
-    const d = req.body;
 
     await pool.request()
       .input('id', sql.Int, req.params.id)
@@ -202,6 +267,8 @@ exports.updateEquipment = async (req, res) => {
           updated_at = GETDATE()
         WHERE id = @id
       `);
+
+    await applyCustomFieldValues(pool, req.params.id, d); // persist any admin-added custom field values
 
     res.json({ success: true, message: 'Equipment updated successfully' });
     logActivity(req, { action: 'Equipment Updated', entity_type: 'Equipment', entity_id: req.params.id, details: `Updated equipment #${req.params.id}` });
@@ -313,10 +380,11 @@ exports.importFromExcel = async (req, res) => {
     let imported = 0, skipped = 0;
 
     for (const row of rows) {
-      const posId = row['nam Position Id'] || row['position_id'];
+      const posId = firstValue(row, ['nam Position Id', 'Position ID', 'Position Id', 'position_id']);
       if (!posId || posId === 'NaN') { skipped++; continue; }
 
-      const equipStatusRaw = (row['Equip Status'] || row['equip_status'] || '').trim().toLowerCase();
+      const equipStatus = firstValue(row, ['Equip Status', 'Equipment Status', 'equip_status']);
+      const equipStatusRaw = String(equipStatus || '').trim().toLowerCase();
       const statusCode = statusMap[equipStatusRaw] ?? 0;
 
       const existing = await pool.request()
@@ -327,32 +395,41 @@ exports.importFromExcel = async (req, res) => {
 
       await pool.request()
         .input('position_id', sql.NVarChar, posId.toString().trim())
-        .input('storage_number', sql.NVarChar, row['Storage Number'] || null)
-        .input('epc_po_number', sql.NVarChar, row['EPC Purchase Order Number'] || null)
-        .input('sub_po_number', sql.NVarChar, row['Sub Purchase Order Number'] || null)
-        .input('sub_po_vendor', sql.NVarChar, row['Sub PO Vendor Name'] || null)
+        .input('storage_number', sql.NVarChar, firstValue(row, ['Storage Number', 'storage_number']))
+        .input('epc_po_number', sql.NVarChar, firstValue(row, ['EPC Purchase Order Number', 'EPC PO Number', 'epc_po_number']))
+        .input('sub_po_number', sql.NVarChar, firstValue(row, ['Sub Purchase Order Number', 'Sub PO Number', 'sub_po_number']))
+        .input('sub_po_vendor', sql.NVarChar, firstValue(row, ['Sub PO Vendor Name', 'Vendor', 'sub_po_vendor']))
         .input('equipment_status_code', sql.Int, statusCode)
-        .input('npcil_spec_number', sql.NVarChar, row['NPCIL Spec Number'] || null)
-        .input('npcil_spec_status', sql.NVarChar, row['NPCIL Spec Status'] || null)
-        .input('drawing_number', sql.NVarChar, row['Drawing Number'] || null)
-        .input('drawing_status', sql.NVarChar, row['Drawing Status'] || null)
-        .input('data_sheet_number', sql.NVarChar, row['Data Sheet Number'] || null)
-        .input('data_sheet_status', sql.NVarChar, row['Data Sheet Status'] || null)
-        .input('as_built_drawing_number', sql.NVarChar, row['As - Built Drawing Number'] || null)
-        .input('epc_package_name', sql.NVarChar, row['EPC Package Name'] || null)
-        .input('equip_status', sql.NVarChar, row['Equip Status'] || null)
-        .query(`INSERT INTO Equipment (position_id, storage_number, epc_po_number, sub_po_number, sub_po_vendor, equipment_status_code, npcil_spec_number, npcil_spec_status, drawing_number, drawing_status, data_sheet_number, data_sheet_status, as_built_drawing_number, epc_package_name, equip_status)
-                VALUES (@position_id, @storage_number, @epc_po_number, @sub_po_number, @sub_po_vendor, @equipment_status_code, @npcil_spec_number, @npcil_spec_status, @drawing_number, @drawing_status, @data_sheet_number, @data_sheet_status, @as_built_drawing_number, @epc_package_name, @equip_status)`);
+        .input('npcil_spec_number', sql.NVarChar, firstValue(row, ['NPCIL Spec Number', 'NPCIL Spec', 'npcil_spec_number']))
+        .input('npcil_spec_status', sql.NVarChar, firstValue(row, ['NPCIL Spec Status', 'Spec Status', 'npcil_spec_status']))
+        .input('drawing_number', sql.NVarChar, firstValue(row, ['Drawing Number', 'Drawing No', 'drawing_number']))
+        .input('drawing_status', sql.NVarChar, firstValue(row, ['Drawing Status', 'drawing_status']))
+        .input('data_sheet_number', sql.NVarChar, firstValue(row, ['Data Sheet Number', 'Data Sheet', 'data_sheet_number']))
+        .input('data_sheet_status', sql.NVarChar, firstValue(row, ['Data Sheet Status', 'data_sheet_status']))
+        .input('as_built_drawing_number', sql.NVarChar, firstValue(row, ['As - Built Drawing Number', 'As Built Drawing Number', 'as_built_drawing_number']))
+        .input('epc_package_name', sql.NVarChar, firstValue(row, ['EPC Package Name', 'Package', 'epc_package_name']))
+        .input('equip_status', sql.NVarChar, equipStatus)
+        .input('location', sql.NVarChar, firstValue(row, ['Location', 'location']))
+        .input('equipment_type', sql.NVarChar, firstValue(row, ['Equipment Type', 'Type', 'equipment_type']))
+        .input('last_inspection_date', sql.Date, firstValue(row, ['Last Inspection', 'Last Inspection Date', 'last_inspection_date']))
+        .input('next_inspection_date', sql.Date, firstValue(row, ['Next Inspection', 'Next Inspection Date', 'next_inspection_date']))
+        .query(`INSERT INTO Equipment (position_id, storage_number, epc_po_number, sub_po_number, sub_po_vendor, equipment_status_code, npcil_spec_number, npcil_spec_status, drawing_number, drawing_status, data_sheet_number, data_sheet_status, as_built_drawing_number, epc_package_name, equip_status, location, equipment_type, last_inspection_date, next_inspection_date)
+                VALUES (@position_id, @storage_number, @epc_po_number, @sub_po_number, @sub_po_vendor, @equipment_status_code, @npcil_spec_number, @npcil_spec_status, @drawing_number, @drawing_status, @data_sheet_number, @data_sheet_status, @as_built_drawing_number, @epc_package_name, @equip_status, @location, @equipment_type, @last_inspection_date, @next_inspection_date)`);
       imported++;
     }
 
-    const fs = require('fs');
-    fs.unlinkSync(req.file.path);
+    removeUploadedFile(req.file.path);
 
     res.json({ success: true, message: `Import complete. ${imported} records imported, ${skipped} skipped.`, imported, skipped });
   } catch (err) {
     return handleDbError(res, err, () => {
-      res.status(500).json({ success: false, message: 'Excel import requires a SQL Server connection in this build.' });
+      const workbook = xlsx.readFile(req.file.path);
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const rows = xlsx.utils.sheet_to_json(sheet);
+      const { imported, skipped } = devStore.importRows(rows);
+      removeUploadedFile(req.file.path);
+      res.json({ success: true, message: `Import complete. ${imported} records imported, ${skipped} skipped.`, imported, skipped });
     });
   }
 };
@@ -361,7 +438,31 @@ exports.importFromExcel = async (req, res) => {
 exports.exportToExcel = async (req, res) => {
   try {
     const pool = await getPool();
-    const result = await pool.request().query(`
+    const { search, status, package_name, type } = req.query;
+
+    let whereClause = 'WHERE e.is_active = 1';
+    const request = pool.request();
+    if (search) {
+      whereClause += ` AND (e.position_id LIKE @search OR e.equip_status LIKE @search OR e.location LIKE @search OR e.sub_po_vendor LIKE @search OR e.epc_package_name LIKE @search)`;
+      request.input('search', sql.NVarChar, `%${search}%`);
+    }
+    if (status !== undefined && status !== '') {
+      whereClause += ` AND e.equipment_status_code = @status`;
+      request.input('status', sql.Int, parseInt(status));
+    }
+    if (package_name) {
+      whereClause += ` AND e.epc_package_name = @package_name`;
+      request.input('package_name', sql.NVarChar, package_name);
+    }
+    if (type) {
+      whereClause += ` AND e.equipment_type = @type`;
+      request.input('type', sql.NVarChar, type);
+    }
+
+    const customFields = await getCustomFieldDefs(pool);
+    const customSelect = customFields.map((f) => `, e.[${f.field_key}] AS [${f.field_key}]`).join('');
+
+    const result = await request.query(`
       SELECT e.position_id AS "Position ID", e.storage_number AS "Storage Number",
         e.epc_po_number AS "EPC PO Number", e.sub_po_number AS "Sub PO Number",
         e.sub_po_vendor AS "Vendor", s.status_name AS "Status",
@@ -372,14 +473,27 @@ exports.exportToExcel = async (req, res) => {
         e.location AS "Location", e.equipment_type AS "Type",
         CONVERT(VARCHAR, e.last_inspection_date, 103) AS "Last Inspection",
         CONVERT(VARCHAR, e.updated_at, 103) AS "Last Updated"
+        ${customSelect}
       FROM Equipment e
       LEFT JOIN StatusLookup s ON e.equipment_status_code = s.status_code
-      WHERE e.is_active = 1
+      ${whereClause}
       ORDER BY e.position_id
     `);
 
+    // Re-key custom columns from field_key to their human-readable label for the export sheet
+    const rows = result.recordset.map((row) => {
+      const out = { ...row };
+      customFields.forEach((f) => {
+        if (f.field_key in out) {
+          out[f.label] = out[f.field_key];
+          delete out[f.field_key];
+        }
+      });
+      return out;
+    });
+
     const wb = xlsx.utils.book_new();
-    const ws = xlsx.utils.json_to_sheet(result.recordset);
+    const ws = xlsx.utils.json_to_sheet(rows);
     xlsx.utils.book_append_sheet(wb, ws, 'Equipment Status');
     const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
@@ -388,7 +502,7 @@ exports.exportToExcel = async (req, res) => {
     res.send(buffer);
   } catch (err) {
     return handleDbError(res, err, () => {
-      const buffer = devStore.exportWorkbook();
+      const buffer = devStore.exportWorkbook(req.query);
       res.setHeader('Content-Disposition', 'attachment; filename="equipment_status_export.xlsx"');
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.send(buffer);

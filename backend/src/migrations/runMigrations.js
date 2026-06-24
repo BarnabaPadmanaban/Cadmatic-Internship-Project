@@ -125,6 +125,49 @@ const createTables = async () => {
     END
   `);
 
+  // Create FieldConfig table — drives admin-managed mandatory fields & dynamic custom columns
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='FieldConfig' AND xtype='U')
+    CREATE TABLE FieldConfig (
+      id INT IDENTITY(1,1) PRIMARY KEY,
+      field_key NVARCHAR(100) NOT NULL UNIQUE,
+      label NVARCHAR(200) NOT NULL,
+      field_type NVARCHAR(20) NOT NULL DEFAULT 'text',
+      is_mandatory BIT NOT NULL DEFAULT 0,
+      is_custom BIT NOT NULL DEFAULT 0,
+      locked BIT NOT NULL DEFAULT 0,
+      options NVARCHAR(MAX),
+      display_order INT DEFAULT 0,
+      created_at DATETIME2 DEFAULT GETDATE(),
+      updated_at DATETIME2 DEFAULT GETDATE()
+    )
+  `);
+
+  // Seed FieldConfig with the core Equipment columns (Position ID is locked + mandatory)
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM FieldConfig)
+    BEGIN
+      INSERT INTO FieldConfig (field_key, label, field_type, is_mandatory, is_custom, locked, options, display_order) VALUES
+      ('position_id', 'Position ID', 'text', 1, 0, 1, NULL, 1),
+      ('storage_number', 'Storage Number', 'text', 0, 0, 0, NULL, 2),
+      ('epc_po_number', 'EPC PO Number', 'text', 0, 0, 0, NULL, 3),
+      ('sub_po_number', 'Sub PO Number', 'text', 0, 0, 0, NULL, 4),
+      ('sub_po_vendor', 'Sub PO Vendor', 'text', 0, 0, 0, NULL, 5),
+      ('npcil_spec_number', 'NPCIL Spec Number', 'text', 0, 0, 0, NULL, 6),
+      ('npcil_spec_status', 'NPCIL Spec Status', 'select', 0, 0, 0, '["Spec Not Issued","Spec Issued"]', 7),
+      ('drawing_number', 'Drawing Number', 'text', 0, 0, 0, NULL, 8),
+      ('drawing_status', 'Drawing Status', 'select', 0, 0, 0, '["Drawing Not Issued","Drawing Issued"]', 9),
+      ('data_sheet_number', 'Data Sheet Number', 'text', 0, 0, 0, NULL, 10),
+      ('data_sheet_status', 'Data Sheet Status', 'select', 0, 0, 0, '["Drawing Not Issued","Drawing Issued"]', 11),
+      ('as_built_drawing_number', 'As-Built Drawing Number', 'text', 0, 0, 0, NULL, 12),
+      ('epc_package_name', 'EPC Package Name', 'text', 0, 0, 0, NULL, 13),
+      ('location', 'Location', 'text', 0, 0, 0, NULL, 14),
+      ('equipment_type', 'Equipment Type', 'text', 0, 0, 0, NULL, 15),
+      ('last_inspection_date', 'Last Inspection Date', 'date', 0, 0, 0, NULL, 16),
+      ('next_inspection_date', 'Next Inspection Date', 'date', 0, 0, 0, NULL, 17)
+    END
+  `);
+
   // Create Users table
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Users' AND xtype='U')

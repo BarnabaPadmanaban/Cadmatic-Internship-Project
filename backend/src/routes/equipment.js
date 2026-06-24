@@ -5,6 +5,8 @@ const path = require('path');
 const ctrl = require('../controllers/equipmentController');
 const maintCtrl = require('../controllers/maintenanceController');
 const { authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { createEquipmentSchema, updateEquipmentSchema, idParamSchema } = require('../validators/equipmentValidators');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, path.join(__dirname, '../../uploads')),
@@ -29,8 +31,8 @@ router.get('/:id', ctrl.getEquipmentById);
 router.get('/:id/maintenance', maintCtrl.getEquipmentMaintenance);
 
 // Write access — Admin only
-router.post('/', authorize('Admin'), ctrl.createEquipment);
-router.put('/:id', authorize('Admin'), ctrl.updateEquipment);
+router.post('/', authorize('Admin'), validate(createEquipmentSchema), ctrl.createEquipment);
+router.put('/:id', authorize('Admin'), validate(updateEquipmentSchema), ctrl.updateEquipment);
 router.delete('/:id', authorize('Admin'), ctrl.deleteEquipment);
 router.post('/import/excel', authorize('Admin'), upload.single('file'), ctrl.importFromExcel);
 router.post('/:id/maintenance', authorize('Admin'), maintCtrl.addMaintenanceToEquipment);

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Menu } from 'lucide-react';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -15,13 +16,21 @@ import Maintenance from './pages/Maintenance';
 import UserManagement from './pages/UserManagement';
 import SystemSettings from './pages/SystemSettings';
 import ActivityLogs from './pages/ActivityLogs';
+import Visualization from './pages/Visualization';
+import FieldManager from './pages/FieldManager';
 import './App.css';
 
 // All authenticated internal pages share this shell (sidebar + main content area)
 function AppShell({ children }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   return (
     <div className="app-layout">
-      <Sidebar />
+      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <button className="mobile-menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">
+        <Menu size={18} />
+      </button>
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
       <main className="main-content">{children}</main>
     </div>
   );
@@ -41,6 +50,7 @@ export default function App() {
           <Route path="/equipment/:id" element={<ProtectedRoute><AppShell><EquipmentDetail /></AppShell></ProtectedRoute>} />
           <Route path="/maintenance" element={<ProtectedRoute><AppShell><Maintenance /></AppShell></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute><AppShell><Reports /></AppShell></ProtectedRoute>} />
+          <Route path="/visualization" element={<ProtectedRoute><AppShell><Visualization /></AppShell></ProtectedRoute>} />
 
           {/* Protected routes — Admin only (write/management actions) */}
           <Route path="/equipment/new" element={<ProtectedRoute adminOnly><AppShell><EquipmentForm /></AppShell></ProtectedRoute>} />
@@ -48,6 +58,7 @@ export default function App() {
           <Route path="/import" element={<ProtectedRoute adminOnly><AppShell><ImportExport /></AppShell></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute adminOnly><AppShell><UserManagement /></AppShell></ProtectedRoute>} />
           <Route path="/admin/settings" element={<ProtectedRoute adminOnly><AppShell><SystemSettings /></AppShell></ProtectedRoute>} />
+          <Route path="/admin/fields" element={<ProtectedRoute adminOnly><AppShell><FieldManager /></AppShell></ProtectedRoute>} />
           <Route path="/admin/activity-logs" element={<ProtectedRoute adminOnly><AppShell><ActivityLogs /></AppShell></ProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />

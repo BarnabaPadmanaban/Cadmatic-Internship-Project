@@ -102,7 +102,13 @@ export default function Dashboard() {
                 <XAxis dataKey="name" tick={{ fill: 'var(--text-muted)', fontSize: 10 }} angle={-20} textAnchor="end" interval={0} />
                 <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
                 <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="count" name="Equipment" radius={[4, 4, 0, 0]}>
+                <Bar
+                  dataKey="count"
+                  name="Equipment"
+                  radius={[4, 4, 0, 0]}
+                  cursor="pointer"
+                  onClick={(entry) => navigate('/visualization', { state: { groupKey: 'equipment_status_code', drillLabel: entry.name } })}
+                >
                   {chartData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                 </Bar>
               </BarChart>
@@ -116,7 +122,10 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie data={chartData.filter(d => d.count > 0)} dataKey="count" nameKey="name"
-                  cx="40%" cy="50%" outerRadius={85} paddingAngle={2}>
+                  cx="40%" cy="50%" outerRadius={85} paddingAngle={2}
+                  cursor="pointer"
+                  onClick={(entry) => navigate('/visualization', { state: { groupKey: 'equipment_status_code', drillLabel: entry.name } })}
+                >
                   {chartData.filter(d => d.count > 0).map((entry, i) => (
                     <Cell key={i} fill={entry.color} />
                   ))}

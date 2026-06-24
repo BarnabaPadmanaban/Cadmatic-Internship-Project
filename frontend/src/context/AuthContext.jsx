@@ -11,16 +11,40 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const clearSession = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    setToken(null);
+    setUser(null);
+  };
+
   // Bootstrap session from storage on first load
   useEffect(() => {
     const storedToken = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     const storedUser = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY);
 
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      try { setUser(JSON.parse(storedUser)); } catch { setUser(null); }
-    }
-    setLoading(false);
+    const bootstrap = async () => {
+      if (storedToken) {
+        setToken(storedToken);
+        if (storedUser) {
+          try { setUser(JSON.parse(storedUser)); } catch { setUser(null); }
+        }
+
+        try {
+          const res = await authAPI.getMe();
+          setUser(res.data.data);
+          const storage = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
+          storage.setItem(USER_KEY, JSON.stringify(res.data.data));
+        } catch {
+          clearSession();
+        }
+      }
+      setLoading(false);
+    };
+
+    bootstrap();
   }, []);
 
   const login = useCallback(async (username, password, rememberMe) => {

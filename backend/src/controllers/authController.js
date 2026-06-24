@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { sql, getPool } = require('../config/database');
 const devStore = require('../devStore');
-const { JWT_SECRET } = require('../middleware/auth');
+const env = require('../config/env');
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
 
@@ -30,7 +30,7 @@ const sanitize = (u) => {
 
 const signToken = (user) => jwt.sign(
   { id: user.id, username: user.username, full_name: user.full_name, role: user.role },
-  JWT_SECRET,
+  env.JWT_SECRET,
   { expiresIn: JWT_EXPIRES_IN }
 );
 

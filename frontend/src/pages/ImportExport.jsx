@@ -137,7 +137,7 @@ export default function ImportExport() {
                 ))}
               </div>
 
-              <button className="btn btn-success w-full btn-lg" onClick={equipmentAPI.export}>
+              <button className="btn btn-success w-full btn-lg" onClick={() => equipmentAPI.export()}>
                 <Download size={15} /> Download Equipment Report (.xlsx)
               </button>
             </div>

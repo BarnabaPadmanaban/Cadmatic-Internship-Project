@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
+const env = require('../config/env');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev_only_insecure_secret_change_me';
+const JWT_SECRET = env.JWT_SECRET;
 
 // Verifies the JWT from the Authorization header and attaches the decoded user to req.user
 const authenticate = (req, res, next) => {

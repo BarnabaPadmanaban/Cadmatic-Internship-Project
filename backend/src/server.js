@@ -1,4 +1,4 @@
-require('dotenv').config();
+const env = require('./config/env');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -10,11 +10,12 @@ const fs = require('fs');
 const equipmentRoutes = require('./routes/equipment');
 const maintenanceRoutes = require('./routes/maintenance');
 const authRoutes = require('./routes/auth');
+const fieldRoutes = require('./routes/fields');
 const { authenticate } = require('./middleware/auth');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = env.PORT;
 
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, '../uploads');
@@ -32,7 +33,7 @@ app.use('/api/', rateLimit({
 
 // CORS
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  origin: env.CLIENT_URL,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
@@ -54,6 +55,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/equipment', authenticate, equipmentRoutes);
 app.use('/api/maintenance', authenticate, maintenanceRoutes);
+app.use('/api/fields', authenticate, fieldRoutes);
 
 // 404
 app.use('*', (req, res) => res.status(404).json({ success: false, message: `Route ${req.originalUrl} not found` }));

@@ -120,61 +120,21 @@ Frontend runs at: **http://localhost:3000**
 
 ---
 
-## 🔐 Authentication & Authorization
-
-The system uses JWT-based authentication with two roles:
-
-| Role | Permissions |
-|------|-------------|
-| **Admin** | Full access — create/edit/delete equipment, import Excel, export reports, manage users, upload documents, update equipment status, view analytics |
-| **Viewer** | Read-only — view dashboard, equipment details, reports, and maintenance records (no create/edit/delete) |
-
-### Default credentials (seeded automatically on first migration / dev fallback)
-
-| Username | Password | Role |
-|----------|----------|------|
-| `admin` | `Admin@123` | Admin |
-| `viewer` | `Viewer@123` | Viewer |
-
-**⚠️ Change these passwords immediately after first login in any real deployment.**
-
-All `/api/equipment` and `/api/maintenance` routes require a valid JWT (`Authorization: Bearer <token>`); write operations (create/update/delete/import/export/upload) additionally require the `Admin` role. The frontend stores the token in `localStorage` (if "Remember me" is checked) or `sessionStorage`, attaches it to every API call automatically, and redirects to `/login` on 401 responses or session expiry.
-
-Every login, logout, equipment/maintenance create-update-delete, document upload, and user-management action is recorded in the `ActivityLogs` table and viewable from **Admin → Activity Logs**.
-
-### Auth API Endpoints
-
-| Method | Endpoint | Access | Description |
-|--------|----------|--------|-------------|
-| POST | /api/auth/login | Public | Authenticate and receive a JWT |
-| POST | /api/auth/logout | Authenticated | Logs the logout event |
-| GET | /api/auth/me | Authenticated | Get current user profile |
-| GET | /api/auth/users | Admin | List all users |
-| POST | /api/auth/users | Admin | Create a new user |
-| PUT | /api/auth/users/:id | Admin | Update a user |
-| PATCH | /api/auth/users/:id/status | Admin | Activate/deactivate a user |
-| DELETE | /api/auth/users/:id | Admin | Delete a user |
-| GET | /api/auth/activity-logs | Admin | View the audit trail |
-
----
-
 ## 🔌 API Endpoints
-
-> All endpoints below require a valid JWT unless noted. Write operations require the `Admin` role.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | /api/health | Server health check (public) |
+| GET | /api/health | Server health check |
 | GET | /api/equipment | List all equipment (with filters) |
 | GET | /api/equipment/stats/dashboard | Dashboard statistics |
 | GET | /api/equipment/status-lookup | Status code reference |
-| GET | /api/equipment/export | Export to Excel (Admin only) |
+| GET | /api/equipment/export | Export to Excel |
 | GET | /api/equipment/:id | Get single equipment + maintenance |
-| POST | /api/equipment | Create new equipment (Admin only) |
-| PUT | /api/equipment/:id | Update equipment (Admin only) |
-| DELETE | /api/equipment/:id | Soft-delete equipment (Admin only) |
-| POST | /api/equipment/import/excel | Import from Excel (Admin only) |
-| POST | /api/equipment/:id/maintenance | Add maintenance record (Admin only) |
+| POST | /api/equipment | Create new equipment |
+| PUT | /api/equipment/:id | Update equipment |
+| DELETE | /api/equipment/:id | Soft-delete equipment |
+| POST | /api/equipment/import/excel | Import from Excel |
+| POST | /api/equipment/:id/maintenance | Add maintenance record |
 
 ### Query Parameters (GET /api/equipment)
 - `search` — search by position ID, status, vendor, location

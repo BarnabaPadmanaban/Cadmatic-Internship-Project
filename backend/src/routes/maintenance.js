@@ -4,6 +4,8 @@ const multer = require('multer');
 const path = require('path');
 const ctrl = require('../controllers/maintenanceController');
 const { authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { createMaintenanceSchema, updateMaintenanceSchema, uploadDocumentSchema } = require('../validators/maintenanceValidators');
 
 // Multer for document uploads
 const docStorage = multer.diskStorage({

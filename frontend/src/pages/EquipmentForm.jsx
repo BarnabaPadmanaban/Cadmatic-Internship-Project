@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Save } from 'lucide-react';
 import Topbar from '../components/Topbar';
-import { equipmentAPI } from '../services/api';
+import { equipmentAPI, fieldConfigAPI } from '../services/api';
 import { STATUS_MAP } from '../utils/statusUtils';
 
 const initialForm = {
@@ -24,6 +24,19 @@ export default function EquipmentForm() {
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [fieldConfigs, setFieldConfigs] = useState([]);
+
+  useEffect(() => {
+    fieldConfigAPI.getAll()
+      .then((res) => setFieldConfigs(res.data.data || []))
+      .catch(() => { /* form still works with hardcoded defaults if this fails */ });
+  }, []);
+
+  const customFields = fieldConfigs.filter((f) => f.is_custom);
+  const isMandatory = (key, fallback = false) => {
+    const cfg = fieldConfigs.find((f) => f.field_key === key);
+    return cfg ? !!cfg.is_mandatory : fallback;
+  };
 
   useEffect(() => {
     if (!isEdit) return;
@@ -54,6 +67,15 @@ export default function EquipmentForm() {
 
   const handleSubmit = async () => {
     if (!form.position_id.trim()) { toast.error('Position ID is required'); return; }
+
+    const missing = fieldConfigs
+      .filter((f) => f.is_mandatory && !String(form[f.field_key] ?? '').trim())
+      .map((f) => f.label);
+    if (missing.length) {
+      toast.error(`Missing required field(s): ${missing.join(', ')}`);
+      return;
+    }
+
     setSaving(true);
     try {
       if (isEdit) {
@@ -74,15 +96,15 @@ export default function EquipmentForm() {
 
   const Input = ({ label, field, type = 'text', required }) => (
     <div className="form-group">
-      <label className="form-label">{label}{required && ' *'}</label>
+      <label className="form-label">{label}{(required || isMandatory(field)) && ' *'}</label>
       <input type={type} className="form-control" value={form[field] || ''}
         onChange={e => handleChange(field, e.target.value)} />
     </div>
   );
 
-  const Select = ({ label, field, options }) => (
+  const Select = ({ label, field, options, required }) => (
     <div className="form-group">
-      <label className="form-label">{label}</label>
+      <label className="form-label">{label}{(required || isMandatory(field)) && ' *'}</label>
       <select className="form-control" value={form[field] || ''}
         onChange={e => handleChange(field, e.target.value)}>
         <option value="">— Select —</option>
@@ -168,6 +190,24 @@ export default function EquipmentForm() {
             <Input label="As-Built Drawing Number" field="as_built_drawing_number" />
           </div>
         </div>
+
+        {/* Admin-defined Custom Fields */}
+        {customFields.length > 0 && (
+          <div className="card mb-4">
+            <div className="card-header"><span className="card-title">🧩 Custom Fields</span></div>
+            <div className="grid-2">
+              {customFields.map((f) => (
+                f.field_type === 'select' ? (
+                  <Select key={f.field_key} label={f.label} field={f.field_key} options={f.options || []} required={f.is_mandatory} />
+                ) : (
+                  <Input key={f.field_key} label={f.label} field={f.field_key}
+                    type={f.field_type === 'number' ? 'number' : f.field_type === 'date' ? 'date' : 'text'}
+                    required={f.is_mandatory} />
+                )
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex justify-between">
           <button className="btn btn-secondary" onClick={() => navigate(isEdit ? `/equipment/${id}` : '/equipment')}>
